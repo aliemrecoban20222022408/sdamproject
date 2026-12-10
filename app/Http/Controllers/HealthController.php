@@ -62,6 +62,8 @@ class HealthController extends Controller
             'event' => 'health.check',
             'status' => $status,
             'checks' => $payload['checks'],
+            'student' => 'Ali Emre ÇOBAN',
+            'student_id' => '20222022408',
         ];
 
         match ($status) {

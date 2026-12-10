@@ -1,0 +1,90 @@
+services:
+  app:
+    build: .
+    container_name: sdamproject
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY}
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      LOG_CHANNEL: stack
+      LOG_STACK: json
+    volumes:
+      - app_logs:/app/storage/logs
+    restart: unless-stopped
+    networks:
+      - sdam
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: sdam-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app
+    restart: unless-stopped
+    networks:
+      - sdam
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: sdam-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+    networks:
+      - sdam
+
+  loki:
+    image: grafana/loki:2.9.10
+    container_name: sdam-loki
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+    networks:
+      - sdam
+
+  promtail:
+    image: grafana/promtail:2.9.10
+    container_name: sdam-promtail
+    command: -config.file=/etc/promtail/promtail.yml
+    volumes:
+      - ./monitoring/loki/promtail.yml:/etc/promtail/promtail.yml:ro
+      - app_logs:/var/log/laravel:ro
+    depends_on:
+      - loki
+      - app
+    restart: unless-stopped
+    networks:
+      - sdam
+
+networks:
+  sdam:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  app_logs:

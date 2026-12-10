@@ -1,0 +1,29 @@
+groups:
+  - name: laravel-app
+    rules:
+      - alert: LaravelAppDown
+        expr: up{job="laravel-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Laravel application is down
+          description: Prometheus cannot scrape the Laravel /metrics endpoint.
+
+      - alert: HighHttpErrorRate
+        expr: (sum(rate(http_requests_total{status=~"4..|5.."}[5m])) / sum(rate(http_requests_total[5m]))) > 0.30
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: HTTP error rate is above 30%
+          description: More than 30% of recent requests returned a 4xx or 5xx status.
+
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 response time is above 1 second
+          description: The 95th percentile request duration stayed above 1 second.

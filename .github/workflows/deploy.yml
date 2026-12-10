@@ -58,29 +58,42 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1.2.0
+      - uses: actions/checkout@v4
+
+      - name: Copy monitoring stack to VPS
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
+          source: "docker-compose.prod.yml,monitoring"
+          target: "sdamproject"
+          overwrite: true
+
+      - name: Deploy application, monitoring, and logging
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          APP_IMAGE: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}:latest
+          PUBLIC_HOST: ${{ secrets.SSH_HOST }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          envs: APP_KEY,GHCR_TOKEN,GHCR_USER,APP_IMAGE,PUBLIC_HOST
           script: |
             set -e
-            IMAGE="ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}:latest"
-
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-            docker pull "$IMAGE"
-
-            docker stop sdamproject || true
-            docker rm sdamproject || true
-
-            docker run -d \
-              --name sdamproject \
-              --restart unless-stopped \
-              -p 80:8000 \
-              -e APP_ENV=production \
-              -e APP_DEBUG=false \
-              -e APP_KEY="${{ secrets.APP_KEY }}" \
-              -e APP_URL="http://${{ secrets.SSH_HOST }}" \
-              "$IMAGE"
+            DEPLOY_DIR="$HOME/sdamproject"
+            if [ ! -f "$DEPLOY_DIR/docker-compose.prod.yml" ]; then
+              DEPLOY_DIR="$HOME/sdamproject/sdamproject"
+            fi
+            cd "$DEPLOY_DIR"
+            find . -type f -exec sed -i 's/\r$//' {} \;
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            export APP_KEY APP_IMAGE PUBLIC_HOST
+            export APP_URL="http://${PUBLIC_HOST}"
+            sh monitoring/deploy-vps.sh

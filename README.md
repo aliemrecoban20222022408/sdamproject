@@ -3,16 +3,18 @@
 **Ali Emre ÇOBAN**  
 **Student ID:** 20222022408
 
-Small Laravel todo application packaged with Docker, tested and deployed with GitHub Actions, monitored with Prometheus and Grafana, and logged with Grafana Loki.
+Laravel todo application packaged with Docker, tested and deployed automatically with GitHub Actions, monitored with Prometheus and Grafana, and logged with Grafana Loki.
 
-This README explains how to start the application, the monitoring stack, the logging stack, and the automated tests.
+This README explains how to run the application, the monitoring stack, the logging stack, and the automated deployment.
+
+Repository: https://github.com/aliemrecoban20222022408/sdamproject
 
 ## Chosen tools
 
 | Phase | Tool | Role |
 | --- | --- | --- |
-| Packaging | Docker + Compose | Build the application image and start the application with Prometheus, Grafana, Loki, and Promtail |
-| Deployment (CI/CD) | GitHub Actions | Run tests, build the image, push it to GitHub Container Registry, and deploy it to the VPS |
+| Packaging | Docker + Compose | Build the application and start it together with Prometheus, Grafana, Loki, and Promtail |
+| Deployment (CI/CD) | GitHub Actions | Test, build the image, push it to GitHub Container Registry, and deploy the stack to the VPS |
 | Monitoring | Prometheus + Grafana | Scrape `/metrics` and show requests, errors, and response time |
 | Logging (bonus) | Grafana Loki | Collect Laravel JSON logs, search them, and filter by log level |
 
@@ -29,7 +31,7 @@ The application is a todo list web page.
 | `GET` | `/health` | Return application, database, and storage status |
 | `GET` | `/metrics` | Expose Prometheus metrics |
 
-Logs are written as structured JSON with `info`, `warning`, and `error` levels. Health check logs include the student name and student ID.
+Logs are structured JSON with `info`, `warning`, and `error` levels. Health check logs include the student name and student ID `20222022408`.
 
 ## Requirements
 
@@ -38,7 +40,7 @@ Logs are written as structured JSON with `info`, `warning`, and `error` levels. 
 
 Local PHP and Composer are optional. They are only needed to run tests outside GitHub Actions.
 
-## Start everything
+## Run everything locally
 
 Run these commands from the repository root.
 
@@ -71,7 +73,7 @@ Generate a local application key:
 docker run --rm php:8.2-cli php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"
 ```
 
-Open `.env` and set `APP_KEY` to the generated value, for example:
+Open `.env` and set `APP_KEY` to the generated value:
 
 ```env
 APP_KEY=base64:paste-the-generated-value-here
@@ -85,22 +87,20 @@ docker compose up -d --build
 
 The first start downloads the images and can take a few minutes.
 
-Check that the services are running:
-
 ```bash
 docker compose ps
 ```
 
 `app`, `prometheus`, `grafana`, `loki`, and `promtail` should be running.
 
-### Services and URLs
+### Local URLs
 
 | Service | URL | Notes |
 | --- | --- | --- |
 | Todo page | http://localhost:8000 | Create, update, and delete todos |
 | Health | http://localhost:8000/health | JSON status |
 | Metrics | http://localhost:8000/metrics | Prometheus text format |
-| Prometheus | http://localhost:9090 | Open Status → Targets |
+| Prometheus | http://localhost:9090 | Query page |
 | Prometheus targets | http://localhost:9090/targets | `laravel-app` should be `UP` |
 | Prometheus alerts | http://localhost:9090/alerts | App down, high error rate, high response time |
 | Grafana | http://localhost:3000 | Login: `admin` / `admin` |
@@ -108,21 +108,42 @@ docker compose ps
 | Logging dashboard | http://localhost:3000/d/esof401-laravel-logs | Ali Emre ÇOBAN 20222022408 Logging |
 | Loki | http://localhost:3100 | Log API only. The root path returns 404 because Loki has no web page. View logs in Grafana. |
 
-Deployed application on the VPS:
-
-http://77.245.146.111
-
-Prometheus, Grafana, and Loki run locally with Docker Compose. The VPS runs the deployed application container.
-
-### Stop the stack
+Stop the local stack:
 
 ```bash
 docker compose down
 ```
 
+## Deployed VPS
+
+A push to `main` runs GitHub Actions and deploys the application together with Prometheus, Grafana, Loki, and Promtail.
+
+| Service | URL |
+| --- | --- |
+| Todo page | http://77.245.146.111 |
+| Health | http://77.245.146.111/health |
+| Metrics | http://77.245.146.111/metrics |
+| Prometheus | http://77.245.146.111/prometheus/ |
+| Prometheus targets | http://77.245.146.111/prometheus/targets |
+| Prometheus alerts | http://77.245.146.111/prometheus/alerts |
+| Grafana | http://77.245.146.111/grafana/ |
+| Monitoring dashboard | http://77.245.146.111/grafana/d/esof401-laravel-todo |
+| Logging dashboard | http://77.245.146.111/grafana/d/esof401-laravel-logs |
+
+Grafana login: `admin` / `admin`. If Grafana asks to update the default password, choose **Skip**.
+
+Grafana and Prometheus are also published on ports `3000` and `9090`:
+
+- http://77.245.146.111:3000/grafana/
+- http://77.245.146.111:9090/prometheus/
+
+The port 80 URLs are the main way to monitor the VPS.
+
 ## Generate traffic
 
-Normal requests and a few errors are needed before the dashboards show results. Wait about 15 seconds after starting the stack so Prometheus can scrape `/metrics`.
+Dashboards need normal requests and a few errors. Wait about 15 seconds after startup so Prometheus can scrape `/metrics`.
+
+### Local traffic
 
 Windows PowerShell:
 
@@ -130,9 +151,9 @@ Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File monitoring/generate-traffic.ps1
 ```
 
-This script requests `/` and `/health`, requests missing pages to produce `404` errors, and writes demo `INFO`, `WARNING`, and `ERROR` log lines that include `20222022408`.
+The script requests `/` and `/health`, requests missing pages to produce `404` errors, and writes demo `INFO`, `WARNING`, and `ERROR` log lines that include `20222022408`.
 
-Manual requests:
+Manual local requests:
 
 ```bash
 curl http://localhost:8000/
@@ -140,7 +161,27 @@ curl http://localhost:8000/health
 curl http://localhost:8000/missing-page
 ```
 
-On Windows PowerShell, use `curl.exe` instead of `curl`.
+### VPS traffic
+
+Windows PowerShell:
+
+```powershell
+1..10 | ForEach-Object {
+  curl.exe -s -o NUL http://77.245.146.111/
+  curl.exe -s -o NUL http://77.245.146.111/health
+  curl.exe -s -o NUL "http://77.245.146.111/missing-page-$_"
+}
+```
+
+Linux or macOS:
+
+```bash
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  curl -s -o /dev/null http://77.245.146.111/
+  curl -s -o /dev/null http://77.245.146.111/health
+  curl -s -o /dev/null "http://77.245.146.111/missing-page-$i"
+done
+```
 
 Then refresh Grafana. New metrics can take up to 15 seconds to appear.
 
@@ -148,12 +189,12 @@ Then refresh Grafana. New metrics can take up to 15 seconds to appear.
 
 1. Laravel records request count, status code, and duration.
 2. `GET /metrics` exposes those values in Prometheus format.
-3. Prometheus scrapes `app:8000/metrics` every 15 seconds.
+3. Prometheus scrapes the application `/metrics` endpoint every 15 seconds.
 4. Grafana reads Prometheus and shows the provisioned dashboard.
 
-Open the monitoring dashboard:
+Open the VPS monitoring dashboard:
 
-http://localhost:3000/d/esof401-laravel-todo
+http://77.245.146.111/grafana/d/esof401-laravel-todo
 
 The dashboard title contains the student name and student ID.
 
@@ -172,21 +213,28 @@ Alert rules are in `monitoring/alerts.yml`:
 - `HighHttpErrorRate`
 - `HighResponseTime`
 
+On the Prometheus query page, enter a query such as `http_requests_total` and run it. The query page stays empty until a query is executed.
+
 Configuration files:
 
 - `monitoring/prometheus.yml`
+- `monitoring/prometheus.prod.yml`
 - `monitoring/alerts.yml`
 - `monitoring/grafana/provisioning/datasources/prometheus.yml`
+- `monitoring/grafana/provisioning/datasources/prometheus.prod.yml`
 - `monitoring/grafana/provisioning/dashboards/dashboards.yml`
 - `monitoring/grafana/dashboards/laravel-app.json`
+- `docker-compose.yml`
+- `docker-compose.prod.yml`
+- `monitoring/nginx/default.conf`
 
 ## Logging
 
 Laravel writes structured JSON logs to `storage/logs/laravel.log`. Promtail reads that file and sends the lines to Loki. Grafana queries Loki.
 
-Open the logging dashboard:
+Open the VPS logging dashboard:
 
-http://localhost:3000/d/esof401-laravel-logs
+http://77.245.146.111/grafana/d/esof401-laravel-logs
 
 1. Set the time range to **Last 24 hours**.
 2. Leave **level** on **All** and leave **Search** empty to see every log line.
@@ -208,7 +256,6 @@ Configuration files:
 
 - `monitoring/loki/loki.yml`
 - `monitoring/loki/promtail.yml`
-- `monitoring/grafana/provisioning/datasources/prometheus.yml`
 - `monitoring/grafana/dashboards/laravel-logs.json`
 
 ## Tests
@@ -253,9 +300,11 @@ A push to `main` starts the pipeline:
 
 1. **test** — install dependencies and run PHPUnit
 2. **build-and-push** — build the Docker image and push it to GitHub Container Registry
-3. **deploy** — connect to the VPS over SSH, pull the image, and restart the application container on port 80
+3. **deploy** — copy the Compose and monitoring files to the VPS, pull the image, and start the application, Prometheus, Grafana, Loki, and Promtail
 
-Successful runs are visible in the repository **Actions** tab.
+Successful runs are visible at:
+
+https://github.com/aliemrecoban20222022408/sdamproject/actions
 
 Repository secrets used by the workflow:
 
@@ -272,6 +321,7 @@ Passwords, tokens, and private keys stay in GitHub Secrets or the local `.env` f
 ```text
 Dockerfile
 docker-compose.yml
+docker-compose.prod.yml
 .github/workflows/deploy.yml
 routes/web.php
 app/Http/Controllers/
@@ -280,8 +330,11 @@ app/Metrics/
 tests/Feature/
 monitoring/
   prometheus.yml
+  prometheus.prod.yml
   alerts.yml
+  deploy-vps.sh
   generate-traffic.ps1
+  nginx/default.conf
   loki/
     loki.yml
     promtail.yml
@@ -290,6 +343,7 @@ monitoring/
     dashboards/laravel-logs.json
     provisioning/
       datasources/prometheus.yml
+      datasources/prometheus.prod.yml
       dashboards/dashboards.yml
 ```
 
@@ -299,7 +353,11 @@ monitoring/
 Developer → GitHub → GitHub Actions
                         ├─ test
                         ├─ build and push image (GHCR)
-                        └─ deploy application container to the VPS
+                        └─ deploy to the VPS
+                              ├─ Laravel application
+                              ├─ Prometheus scrapes /metrics
+                              ├─ Grafana monitoring dashboard
+                              └─ Promtail → Loki → Grafana log search
 
 Local Docker Compose:
   Browser → Laravel application (:8000)
@@ -308,4 +366,10 @@ Local Docker Compose:
                └─ JSON logs → Promtail → Loki (:3100)
   Prometheus → Grafana (:3000) monitoring dashboard
   Loki → Grafana (:3000) log search and level filter
+
+VPS:
+  Browser → nginx (:80)
+               ├─ /            → Laravel application
+               ├─ /prometheus/ → Prometheus
+               └─ /grafana/    → Grafana
 ```
